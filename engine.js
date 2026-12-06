@@ -31,6 +31,9 @@
       lossPts: 0,
       matchDuration: "6 mins / half",
       playoffSpots: 4,
+      autoForfeitEnabled: true,
+      forfeitHours: 48,
+      deadlineMode: "sequential_matchday",
       finalized: false
     };
   }
@@ -42,6 +45,12 @@
         category: "Format & Scoring",
         title: "Premier League Format & Minimum 15 Matches",
         body: "All matches are played in a Premier League round-robin format. A Win earns 3 points, a Draw earns 1 point, and a Loss earns 0 points. The tournament must run for at least 15 total league matches (if fewer than 6 players register, multi-round Home & Away cycles are scheduled automatically)."
+      },
+      {
+        id: "rule_48h_forfeit",
+        category: "Walkovers & Disputes",
+        title: "48-Hour Match Deadline (No-Play = Both Lose)",
+        body: "Every active fixture must be played and scored within 48 hours. If 48 hours elapse with no match played or no score recorded, the fixture closes automatically as a No-Play Double Loss: both players receive +1 Match Played (MP) and +1 Loss (L) with 0 points awarded and 0 goals added, and the league advances."
       },
       {
         id: "rule_tiebreakers",
@@ -78,7 +87,7 @@
 
   function createInitialState() {
     return {
-      version: 1,
+      version: 2,
       settings: defaultSettings(),
       players: [],
       fixtures: [],
@@ -232,6 +241,8 @@
             status: "upcoming",
             outcomeType: "normal",
             note: "",
+            createdAt: new Date().toISOString(),
+            deadlineAt: null,
             playedAt: null
           });
         }
@@ -246,6 +257,145 @@
     return fixtures.map(function (f, idx) {
       return Object.assign({}, f, { matchNumber: idx + 1 });
     });
+  }
+
+  function formatCountdown(deadlineIso, nowMs) {
+    if (!deadlineIso) {
+      return { state: "queued", label: "Queued" };
+    }
+    const now = typeof nowMs === "number" ? nowMs : Date.now();
+    const target = Date.parse(deadlineIso);
+    if (Number.isNaN(target)) {
+      return { state: "queued", label: "Queued" };
+    }
+    const diff = target - now;
+    if (diff <= 0) {
+      return { state: "expired", label: "48h Expired" };
+    }
+    const totalMinutes = Math.floor(diff / 60000);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    const label = hours > 0 ? hours + "h " + minutes + "m left" : minutes + "m left";
+    return {
+      state: hours < 12 ? "warning" : "active",
+      label: label
+    };
+  }
+
+  /**
+   * Activates 48h deadlines (sequentially by matchday or all at once) and automatically
+   * closes expired unplayed fixtures as a Double Loss (+1 MP, +1 L, +0 Pts for both).
+   */
+  function syncFixtureDeadlines(fixtures, settings, nowMs) {
+    const cfg = Object.assign(defaultSettings(), settings || {});
+    const now = typeof nowMs === "number" ? nowMs : Date.now();
+    const forfeitHours = Math.max(1, Number(cfg.forfeitHours) || 48);
+    const windowMs = forfeitHours * 3600000;
+    const deadlineMode = cfg.deadlineMode === "all_at_once" ? "all_at_once" : "sequential_matchday";
+
+    const list = fixtures.map(function (f) {
+      return Object.assign({}, f);
+    });
+
+    if (!cfg.autoForfeitEnabled) {
+      return {
+        fixtures: list,
+        expiredFixtures: [],
+        changed: false
+      };
+    }
+
+    let changed = false;
+    const expiredFixtures = [];
+
+    function markExpired(f) {
+      f.status = "played";
+      f.outcomeType = "double_loss";
+      f.homeGoals = 0;
+      f.awayGoals = 0;
+      f.playedAt = f.deadlineAt || new Date(now).toISOString();
+      if (!f.note) {
+        f.note = forfeitHours + "h No-Play (Both Lost)";
+      }
+      changed = true;
+      expiredFixtures.push(f);
+    }
+
+    if (deadlineMode === "all_at_once") {
+      list.forEach(function (f) {
+        if (f.status !== "upcoming") return;
+        if (!f.deadlineAt) {
+          f.deadlineAt = new Date(now + windowMs).toISOString();
+          changed = true;
+        }
+        const deadlineMs = Date.parse(f.deadlineAt);
+        if (!Number.isNaN(deadlineMs) && deadlineMs <= now) {
+          markExpired(f);
+        }
+      });
+
+      return {
+        fixtures: list,
+        expiredFixtures: expiredFixtures,
+        changed: changed
+      };
+    }
+
+    // Sequential by Matchday
+    let baseStartMs = now;
+    const maxIterations = list.length + 2;
+
+    for (let step = 0; step < maxIterations; step++) {
+      const upcoming = list.filter(function (f) {
+        return f.status === "upcoming";
+      });
+      if (upcoming.length === 0) break;
+
+      const activeRound = upcoming.reduce(function (minR, f) {
+        return Math.min(minR, f.round);
+      }, upcoming[0].round);
+
+      const roundUpcoming = upcoming.filter(function (f) {
+        return f.round === activeRound;
+      });
+
+      roundUpcoming.forEach(function (f) {
+        if (!f.deadlineAt) {
+          f.deadlineAt = new Date(baseStartMs + windowMs).toISOString();
+          changed = true;
+        }
+      });
+
+      let roundHadExpiry = false;
+      let latestExpiryMs = 0;
+
+      roundUpcoming.forEach(function (f) {
+        const deadlineMs = Date.parse(f.deadlineAt);
+        if (!Number.isNaN(deadlineMs) && deadlineMs <= now) {
+          markExpired(f);
+          roundHadExpiry = true;
+          if (latestExpiryMs === 0 || deadlineMs > latestExpiryMs) {
+            latestExpiryMs = deadlineMs;
+          }
+        }
+      });
+
+      const stillRemainingInRound = list.some(function (f) {
+        return f.status === "upcoming" && f.round === activeRound;
+      });
+
+      if (!roundHadExpiry || stillRemainingInRound) {
+        break;
+      }
+
+      baseStartMs = latestExpiryMs;
+    }
+
+    return {
+      fixtures: list,
+      expiredFixtures: expiredFixtures,
+      changed: changed
+    };
   }
 
   /**
@@ -296,11 +446,23 @@
     playedFixtures.forEach(function (f) {
       const home = rowsMap[f.homeId];
       const away = rowsMap[f.awayId];
-      const hg = f.homeGoals;
-      const ag = f.awayGoals;
 
       home.mp += 1;
       away.mp += 1;
+
+      if (f.outcomeType === "double_loss") {
+        home.l += 1;
+        home.pts += lossPts;
+        home.form.push("L");
+        away.l += 1;
+        away.pts += lossPts;
+        away.form.push("L");
+        return;
+      }
+
+      const hg = f.homeGoals;
+      const ag = f.awayGoals;
+
       home.gf += hg;
       home.ga += ag;
       away.gf += ag;
@@ -371,6 +533,11 @@
 
         playedFixtures.forEach(function (f) {
           if (tiedIds.has(f.homeId) && tiedIds.has(f.awayId)) {
+            if (f.outcomeType === "double_loss") {
+              h2h[f.homeId].pts += lossPts;
+              h2h[f.awayId].pts += lossPts;
+              return;
+            }
             const hg = f.homeGoals;
             const ag = f.awayGoals;
             h2h[f.homeId].gf += hg;
@@ -444,6 +611,9 @@
     let highestScoringMatch = null;
 
     played.forEach(function (f) {
+      if (f.outcomeType === "double_loss") {
+        return;
+      }
       const hg = f.homeGoals;
       const ag = f.awayGoals;
       const sum = hg + ag;
@@ -577,7 +747,11 @@
       recent.forEach(function (f) {
         const h = playerMap[f.homeId] ? playerMap[f.homeId].name : "?";
         const a = playerMap[f.awayId] ? playerMap[f.awayId].name : "?";
-        lines.push("• MD" + f.round + ": " + h + " " + f.homeGoals + " - " + f.awayGoals + " " + a);
+        if (f.outcomeType === "double_loss") {
+          lines.push("• MD" + f.round + ": " + h + " vs " + a + " — NO-PLAY (Both Lost)");
+        } else {
+          lines.push("• MD" + f.round + ": " + h + " " + f.homeGoals + " - " + f.awayGoals + " " + a);
+        }
       });
     }
 
@@ -660,7 +834,7 @@
     }
 
     base.players = demoPlayers;
-    base.fixtures = fixtures;
+    base.fixtures = syncFixtureDeadlines(fixtures, base.settings).fixtures;
     return base;
   }
 
@@ -677,6 +851,8 @@
     generateSingleRoundRobinRounds: generateSingleRoundRobinRounds,
     generateFixtures: generateFixtures,
     reindexFixtures: reindexFixtures,
+    formatCountdown: formatCountdown,
+    syncFixtureDeadlines: syncFixtureDeadlines,
     computeStandings: computeStandings,
     computeSeasonSummary: computeSeasonSummary,
     formatWhatsAppReport: formatWhatsAppReport

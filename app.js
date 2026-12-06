@@ -33,8 +33,48 @@
   }
 
   function commitState(nextState) {
-    state = Storage.saveState(nextState);
+    const preSaved = Storage.sanitizeState(nextState);
+    const synced = Engine.syncFixtureDeadlines(preSaved.fixtures, preSaved.settings);
+    if (synced.changed) {
+      preSaved.fixtures = synced.fixtures;
+    }
+    state = Storage.saveState(preSaved);
     renderAll();
+    if (synced.expiredFixtures.length > 0) {
+      const n = synced.expiredFixtures.length;
+      showToast(
+        n +
+          " fixture" +
+          (n > 1 ? "s" : "") +
+          " hit the " +
+          state.settings.forfeitHours +
+          "h deadline — marked Both Lost (+1 MP, +0 Pts)."
+      );
+    }
+  }
+
+  function runDeadlineCheck(showToastOnExpiry) {
+    const synced = Engine.syncFixtureDeadlines(state.fixtures, state.settings);
+    if (synced.changed) {
+      state = Storage.saveState(Object.assign({}, state, { fixtures: synced.fixtures }));
+      renderAll();
+      if (showToastOnExpiry && synced.expiredFixtures.length > 0) {
+        const n = synced.expiredFixtures.length;
+        showToast(
+          n +
+            " fixture" +
+            (n > 1 ? "s" : "") +
+            " exceeded " +
+            state.settings.forfeitHours +
+            "h without a score — marked Both Lost (+1 MP, +0 Pts)."
+        );
+      }
+      return;
+    }
+    // Keep live countdown labels fresh without touching open modals
+    const summary = Engine.computeSeasonSummary(state.players, state.fixtures, state.settings);
+    renderStandingsTab(summary);
+    renderFixturesTab();
   }
 
   function switchTab(tabName) {
@@ -197,12 +237,21 @@
       upcoming.length > 0
         ? upcoming
             .map(function (f) {
+              const cd = state.settings.autoForfeitEnabled ? Engine.formatCountdown(f.deadlineAt) : null;
+              const cdBadge = cd
+                ? ' <span class="badge ' +
+                  (cd.state === "warning" ? "badge-gold" : cd.state === "active" ? "badge-sky" : "badge-muted") +
+                  '">⏱ ' +
+                  escapeHtml(cd.label) +
+                  "</span>"
+                : "";
               return (
                 '<div class="mini-match">' +
                 '<div class="mini-match-teams">' +
                 '<span class="badge badge-muted">MD' +
                 f.round +
                 "</span>" +
+                cdBadge +
                 "<span><strong>" +
                 escapeHtml(playerMap[f.homeId].name) +
                 "</strong> vs <strong>" +
@@ -222,10 +271,13 @@
       recent.length > 0
         ? recent
             .map(function (f) {
+              const isDoubleLoss = f.outcomeType === "double_loss";
               return (
                 '<div class="mini-match">' +
                 '<div class="mini-match-teams">' +
-                '<span class="badge badge-green">FT</span>' +
+                (isDoubleLoss
+                  ? '<span class="badge badge-danger">L - L</span>'
+                  : '<span class="badge badge-green">FT</span>') +
                 "<span>" +
                 escapeHtml(playerMap[f.homeId].name) +
                 " vs " +
@@ -233,9 +285,7 @@
                 "</span>" +
                 "</div>" +
                 '<span class="score-chip">' +
-                f.homeGoals +
-                " - " +
-                f.awayGoals +
+                (isDoubleLoss ? "NO-PLAY" : f.homeGoals + " - " + f.awayGoals) +
                 "</span>" +
                 "</div>"
               );
@@ -299,6 +349,34 @@
       return true;
     });
 
+    const deadlineBanner = $("deadlineBanner");
+    if (state.fixtures.length > 0 && state.settings.autoForfeitEnabled) {
+      const hours = state.settings.forfeitHours || 48;
+      const upcomingList = state.fixtures.filter(function (f) {
+        return f.status === "upcoming";
+      });
+      if (upcomingList.length > 0) {
+        const activeRound = upcomingList.reduce(function (m, f) {
+          return Math.min(m, f.round);
+        }, upcomingList[0].round);
+        deadlineBanner.classList.remove("hidden");
+        deadlineBanner.innerHTML =
+          "<span>⏱ <strong>" +
+          hours +
+          "h Auto-Loss Rule Active:</strong> Unplayed fixtures past " +
+          hours +
+          " hours close automatically as <strong>Both Lost (+1 MP, +1 L, +0 Pts)</strong>. " +
+          (state.settings.deadlineMode === "all_at_once"
+            ? "All fixtures start immediately."
+            : "Active clock: <strong>Matchday " + activeRound + "</strong>.") +
+          "</span>";
+      } else {
+        deadlineBanner.classList.add("hidden");
+      }
+    } else {
+      deadlineBanner.classList.add("hidden");
+    }
+
     const container = $("fixturesContainer");
     if (state.fixtures.length === 0) {
       container.innerHTML =
@@ -338,15 +416,39 @@
             const home = playerMap[f.homeId];
             const away = playerMap[f.awayId];
             const played = f.status === "played";
-            const homeWin = played && f.homeGoals > f.awayGoals;
-            const awayWin = played && f.awayGoals > f.homeGoals;
+            const isDoubleLoss = played && f.outcomeType === "double_loss";
+            const homeWin = played && !isDoubleLoss && f.homeGoals > f.awayGoals;
+            const awayWin = played && !isDoubleLoss && f.awayGoals > f.homeGoals;
 
             const outcomeTag =
               played && f.outcomeType && f.outcomeType !== "normal"
-                ? '<span class="badge badge-gold">' +
-                  (f.outcomeType.indexOf("walkover") === 0 ? "W/O" : "FF") +
-                  "</span>"
+                ? isDoubleLoss
+                  ? '<span class="badge badge-danger">BOTH LOST</span>'
+                  : '<span class="badge badge-gold">' +
+                    (f.outcomeType.indexOf("walkover") === 0 ? "W/O" : "FF") +
+                    "</span>"
                 : "";
+
+            const cd = !played && state.settings.autoForfeitEnabled ? Engine.formatCountdown(f.deadlineAt) : null;
+            const cdHtml = cd
+              ? '<span class="badge ' +
+                (cd.state === "warning"
+                  ? "badge-gold"
+                  : cd.state === "active"
+                  ? "badge-sky"
+                  : cd.state === "expired"
+                  ? "badge-danger"
+                  : "badge-muted") +
+                '">⏱ ' +
+                escapeHtml(cd.label) +
+                "</span>"
+              : "";
+
+            const scoreDisplay = isDoubleLoss
+              ? "NO-PLAY (L - L)"
+              : played
+              ? f.homeGoals + " - " + f.awayGoals
+              : "vs";
 
             return (
               '<div class="fixture-row">' +
@@ -354,6 +456,7 @@
               "<span>Match #" +
               f.matchNumber +
               "</span>" +
+              cdHtml +
               (f.note ? '<span title="' + escapeHtml(f.note) + '">📝 Note</span>' : "") +
               "</div>" +
               '<div class="fixture-matchup">' +
@@ -366,11 +469,10 @@
               (home.club ? '<span class="fixture-team-club">' + escapeHtml(home.club) + "</span>" : "") +
               "</div>" +
               '<div class="fixture-score-box ' +
-              (played ? "played" : "") +
+              (isDoubleLoss ? "double-loss" : played ? "played" : "") +
               '">' +
-              (played ? f.homeGoals + " - " + f.awayGoals : "vs") +
-              " " +
-              outcomeTag +
+              scoreDisplay +
+              (outcomeTag ? " " + outcomeTag : "") +
               "</div>" +
               '<div class="fixture-team away">' +
               '<span class="fixture-team-name ' +
@@ -389,6 +491,15 @@
               '">' +
               (played ? "Edit Score" : "Record Score") +
               "</button>" +
+              (!played && state.settings.autoForfeitEnabled && f.deadlineAt
+                ? '<button type="button" class="btn btn-ghost btn-sm" data-reset-timer="' +
+                  escapeHtml(f.id) +
+                  '" title="Restart ' +
+                  (state.settings.forfeitHours || 48) +
+                  'h countdown">↻ ' +
+                  (state.settings.forfeitHours || 48) +
+                  "h</button>"
+                : "") +
               '<button type="button" class="btn btn-ghost btn-sm" data-swap-fixture="' +
               escapeHtml(f.id) +
               '" title="Swap Home/Away">⇄</button>' +
@@ -652,6 +763,7 @@
       played.length > 0
         ? played
             .map(function (f) {
+              const isDoubleLoss = f.outcomeType === "double_loss";
               return (
                 '<div class="mini-match">' +
                 '<div class="mini-match-teams">' +
@@ -668,9 +780,7 @@
                 (f.note ? '<span class="help-text">(' + escapeHtml(f.note) + ")</span>" : "") +
                 "</div>" +
                 '<span class="score-chip">' +
-                f.homeGoals +
-                " - " +
-                f.awayGoals +
+                (isDoubleLoss ? "NO-PLAY (L - L)" : f.homeGoals + " - " + f.awayGoals) +
                 "</span>" +
                 "</div>"
               );
@@ -717,6 +827,9 @@
     $("settingLossPts").value = state.settings.lossPts;
     $("settingMatchDuration").value = state.settings.matchDuration;
     $("settingPlayoffSpots").value = state.settings.playoffSpots;
+    $("settingAutoForfeit").value = state.settings.autoForfeitEnabled ? "true" : "false";
+    $("settingForfeitHours").value = state.settings.forfeitHours || 48;
+    $("settingDeadlineMode").value = state.settings.deadlineMode || "sequential_matchday";
   }
 
   function renderAll() {
@@ -787,7 +900,12 @@
 
     select.innerHTML = ordered
       .map(function (f) {
-        const tag = f.status === "played" ? " [FT " + f.homeGoals + "-" + f.awayGoals + "]" : " [Upcoming]";
+        const tag =
+          f.status === "played"
+            ? f.outcomeType === "double_loss"
+              ? " [NO-PLAY L-L]"
+              : " [FT " + f.homeGoals + "-" + f.awayGoals + "]"
+            : " [Upcoming]";
         return (
           '<option value="' +
           escapeHtml(f.id) +
@@ -818,6 +936,16 @@
     return true;
   }
 
+  function syncScoreInputsLock() {
+    const isDoubleLoss = $("scoreTagSelect").value === "double_loss";
+    $("scoreHomeInput").disabled = isDoubleLoss;
+    $("scoreAwayInput").disabled = isDoubleLoss;
+    if (isDoubleLoss) {
+      $("scoreHomeInput").value = 0;
+      $("scoreAwayInput").value = 0;
+    }
+  }
+
   function loadFixtureIntoScoreEditor(fixtureId) {
     activeScoreFixtureId = fixtureId;
     const playerMap = getPlayerMap();
@@ -834,6 +962,7 @@
     $("scoreTagSelect").value = fixture.outcomeType || "normal";
     $("scoreNoteInput").value = fixture.note || "";
     $("btnClearThisScore").classList.toggle("hidden", fixture.status !== "played");
+    syncScoreInputsLock();
   }
 
   function copyText(text, successMsg) {
@@ -1192,6 +1321,8 @@
             status: "upcoming",
             outcomeType: "normal",
             note: note,
+            createdAt: new Date().toISOString(),
+            deadlineAt: null,
             playedAt: null
           }
         ])
@@ -1268,6 +1399,20 @@
         return;
       }
 
+      const resetBtn = e.target.closest("[data-reset-timer]");
+      if (resetBtn) {
+        const fid = resetBtn.getAttribute("data-reset-timer");
+        const hours = Math.max(1, Number(state.settings.forfeitHours) || 48);
+        const freshDeadline = new Date(Date.now() + hours * 3600000).toISOString();
+        const nextFixtures = state.fixtures.map(function (f) {
+          if (f.id !== fid) return f;
+          return Object.assign({}, f, { deadlineAt: freshDeadline });
+        });
+        commitState(Object.assign({}, state, { fixtures: nextFixtures }));
+        showToast("Restarted " + hours + "h match clock.");
+        return;
+      }
+
       const delBtn = e.target.closest("[data-delete-fixture]");
       if (delBtn) {
         const fid = delBtn.getAttribute("data-delete-fixture");
@@ -1296,15 +1441,17 @@
         $("scoreHomeInput").value = 0;
         $("scoreAwayInput").value = 3;
       }
+      syncScoreInputsLock();
     });
 
     $("scoreForm").addEventListener("submit", function (e) {
       e.preventDefault();
       if (!activeScoreFixtureId) return;
-      const hg = Math.max(0, parseInt($("scoreHomeInput").value, 10) || 0);
-      const ag = Math.max(0, parseInt($("scoreAwayInput").value, 10) || 0);
       const outcomeType = $("scoreTagSelect").value;
-      const note = $("scoreNoteInput").value.trim();
+      const isDoubleLoss = outcomeType === "double_loss";
+      const hg = isDoubleLoss ? 0 : Math.max(0, parseInt($("scoreHomeInput").value, 10) || 0);
+      const ag = isDoubleLoss ? 0 : Math.max(0, parseInt($("scoreAwayInput").value, 10) || 0);
+      const note = $("scoreNoteInput").value.trim() || (isDoubleLoss ? (state.settings.forfeitHours || 48) + "h No-Play (Both Lost)" : "");
 
       const nextFixtures = state.fixtures.map(function (f) {
         if (f.id !== activeScoreFixtureId) return f;
@@ -1320,11 +1467,15 @@
 
       commitState(Object.assign({}, state, { fixtures: nextFixtures }));
       closeModal("scoreModal");
-      showToast("Score recorded: " + hg + " - " + ag);
+      showToast(isDoubleLoss ? "Marked Both Lost (+1 MP, +1 L, +0 Pts)." : "Score recorded: " + hg + " - " + ag);
     });
 
     $("btnClearThisScore").addEventListener("click", function () {
       if (!activeScoreFixtureId) return;
+      const hours = Math.max(1, Number(state.settings.forfeitHours) || 48);
+      const freshDeadline = state.settings.autoForfeitEnabled
+        ? new Date(Date.now() + hours * 3600000).toISOString()
+        : null;
       const nextFixtures = state.fixtures.map(function (f) {
         if (f.id !== activeScoreFixtureId) return f;
         return Object.assign({}, f, {
@@ -1332,12 +1483,14 @@
           awayGoals: null,
           status: "upcoming",
           outcomeType: "normal",
+          note: "",
+          deadlineAt: freshDeadline,
           playedAt: null
         });
       });
       commitState(Object.assign({}, state, { fixtures: nextFixtures }));
       closeModal("scoreModal");
-      showToast("Match reset to upcoming.");
+      showToast("Match reset to upcoming with a fresh " + hours + "h clock.");
     });
 
     // Finalize season toggle
@@ -1433,7 +1586,10 @@
         drawPts: Math.max(0, Number($("settingDrawPts").value) || 0),
         lossPts: Math.max(0, Number($("settingLossPts").value) || 0),
         matchDuration: $("settingMatchDuration").value.trim() || "6 mins / half",
-        playoffSpots: Math.max(1, Number($("settingPlayoffSpots").value) || 4)
+        playoffSpots: Math.max(1, Number($("settingPlayoffSpots").value) || 4),
+        autoForfeitEnabled: $("settingAutoForfeit").value === "true",
+        forfeitHours: Math.max(1, Number($("settingForfeitHours").value) || 48),
+        deadlineMode: $("settingDeadlineMode").value === "all_at_once" ? "all_at_once" : "sequential_matchday"
       });
       commitState(Object.assign({}, state, { settings: nextSettings }));
       showToast("League settings saved!");
@@ -1480,4 +1636,8 @@
 
   bindEvents();
   renderAll();
+  runDeadlineCheck(true);
+  window.setInterval(function () {
+    runDeadlineCheck(true);
+  }, 30000);
 })();

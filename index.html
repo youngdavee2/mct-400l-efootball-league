@@ -217,6 +217,8 @@
           </button>
         </div>
 
+        <div class="deadline-banner hidden" id="deadlineBanner"></div>
+
         <div id="fixturesContainer" class="fixtures-container"></div>
       </section>
 
@@ -364,6 +366,26 @@
                     <input type="number" id="settingPlayoffSpots" min="1" max="16" />
                   </div>
                 </div>
+                <div class="field-row three">
+                  <div class="field">
+                    <label for="settingAutoForfeit">48h No-Play Rule</label>
+                    <select id="settingAutoForfeit">
+                      <option value="true">Enabled (Both Lose)</option>
+                      <option value="false">Disabled</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="settingForfeitHours">Deadline (Hours)</label>
+                    <input type="number" id="settingForfeitHours" min="1" max="336" />
+                  </div>
+                  <div class="field">
+                    <label for="settingDeadlineMode">Clock Schedule</label>
+                    <select id="settingDeadlineMode">
+                      <option value="sequential_matchday">Per Matchday (Sequential)</option>
+                      <option value="all_at_once">All Fixtures Immediately</option>
+                    </select>
+                  </div>
+                </div>
                 <button type="submit" class="btn btn-primary">Save Settings</button>
               </form>
             </div>
@@ -496,6 +518,7 @@
             <label for="scoreTagSelect">Match Outcome Type</label>
             <select id="scoreTagSelect">
               <option value="normal">Normal Full-Time</option>
+              <option value="double_loss">48h No-Play (Both Lost: +1 MP, +0 Pts)</option>
               <option value="walkover_home">Walkover (Home Awarded 3-0)</option>
               <option value="walkover_away">Walkover (Away Awarded 3-0)</option>
               <option value="forfeit">Forfeit / Rage Quit</option>

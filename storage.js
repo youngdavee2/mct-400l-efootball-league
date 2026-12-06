@@ -21,6 +21,9 @@
     settings.lossPts = Math.max(0, Number(settings.lossPts));
     if (Number.isNaN(settings.lossPts)) settings.lossPts = 0;
     settings.playoffSpots = Math.max(1, Number(settings.playoffSpots) || 4);
+    settings.autoForfeitEnabled = settings.autoForfeitEnabled !== false;
+    settings.forfeitHours = Math.max(1, Number(settings.forfeitHours) || 48);
+    settings.deadlineMode = settings.deadlineMode === "all_at_once" ? "all_at_once" : "sequential_matchday";
     settings.finalized = Boolean(settings.finalized);
 
     const players = Array.isArray(raw.players)
@@ -58,12 +61,14 @@
             );
           })
           .map(function (f, idx) {
+            const outcomeType = typeof f.outcomeType === "string" ? f.outcomeType : "normal";
             const isPlayed =
               f.status === "played" &&
-              Number.isInteger(Number(f.homeGoals)) &&
-              Number.isInteger(Number(f.awayGoals)) &&
-              Number(f.homeGoals) >= 0 &&
-              Number(f.awayGoals) >= 0;
+              ((Number.isInteger(Number(f.homeGoals)) &&
+                Number.isInteger(Number(f.awayGoals)) &&
+                Number(f.homeGoals) >= 0 &&
+                Number(f.awayGoals) >= 0) ||
+                outcomeType === "double_loss");
 
             return {
               id: f.id,
@@ -71,11 +76,13 @@
               round: Math.max(1, Number(f.round) || 1),
               homeId: f.homeId,
               awayId: f.awayId,
-              homeGoals: isPlayed ? Number(f.homeGoals) : null,
-              awayGoals: isPlayed ? Number(f.awayGoals) : null,
+              homeGoals: isPlayed ? (outcomeType === "double_loss" ? 0 : Number(f.homeGoals)) : null,
+              awayGoals: isPlayed ? (outcomeType === "double_loss" ? 0 : Number(f.awayGoals)) : null,
               status: isPlayed ? "played" : "upcoming",
-              outcomeType: typeof f.outcomeType === "string" ? f.outcomeType : "normal",
+              outcomeType: outcomeType,
               note: typeof f.note === "string" ? f.note.trim() : "",
+              createdAt: f.createdAt || new Date().toISOString(),
+              deadlineAt: typeof f.deadlineAt === "string" && f.deadlineAt ? f.deadlineAt : null,
               playedAt: isPlayed ? f.playedAt || new Date().toISOString() : null
             };
           })
@@ -97,8 +104,23 @@
             })
         : fallback.rules;
 
+    const rawVersion = Number(raw.version) || 1;
+    if (
+      rawVersion < 2 &&
+      !rules.some(function (r) {
+        return r.id === "rule_48h_forfeit";
+      })
+    ) {
+      const rule48h = fallback.rules.find(function (r) {
+        return r.id === "rule_48h_forfeit";
+      });
+      if (rule48h) {
+        rules.splice(Math.min(1, rules.length), 0, rule48h);
+      }
+    }
+
     return {
-      version: 1,
+      version: 2,
       settings: settings,
       players: players,
       fixtures: global.LeagueEngine.reindexFixtures(fixtures),

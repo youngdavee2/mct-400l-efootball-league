@@ -11,6 +11,7 @@ All players, fixtures, scores, rules, and league settings persist automatically 
   - Balanced round-robin (Berger table) generator with randomized order.
   - **Minimum 15-Match Mode**: Automatically repeats Home & Away cycles until at least 15 matches are scheduled (e.g., 6 players = 15 matches in 1 cycle; 4 players = 18 matches across 3 cycles; 5 players = 20 matches across 2 cycles).
   - Supports **Custom Fixtures**, **Swap Home/Away**, **Shuffle Upcoming**, and **Walkover (3-0)** shortcuts.
+- **48-Hour No-Play Rule**: Active fixtures run on a 48-hour clock (sequential by Matchday or all at once). If 48 hours pass without a match played or score recorded, both players automatically take a loss (`+1 MP`, `+1 L`, `+0 Pts`, `0 GD`) and the league advances to the next Matchday.
 - **Premier League Standings (`League Table` tab)**:
   - Tracks `MP`, `W`, `D`, `L`, `GF`, `GA`, `GD`, `Pts` (3W / 1D / 0L), and last-5 `Form` badges.
   - Tiebreakers: Points -> Goal Difference -> Goals Scored -> Head-to-Head record.
