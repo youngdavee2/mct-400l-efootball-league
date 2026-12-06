@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MCT 400L e-Football League — UNN Mechatronics</title>
+  <meta name="description" content="Official MCT 400 Level (Mechatronics Engineering, UNN) e-Football League tracker with Premier League standings, goal difference, random fixtures, rules, and season awards." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23071318'/%3E%3Ccircle cx='32' cy='32' r='22' fill='none' stroke='%2300e676' stroke-width='4'/%3E%3Cpolygon points='32,16 42,24 38,36 26,36 22,24' fill='%23f5b700'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Broadcast Header -->
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-crest" aria-hidden="true">
+            <svg viewBox="0 0 48 48" width="36" height="36" fill="none">
+              <path d="M24 3L42 10V23C42 34.5 34.2 42.3 24 45C13.8 42.3 6 34.5 6 23V10L24 3Z" fill="url(#crestGrad)" stroke="#00e676" stroke-width="2.2"/>
+              <path d="M24 12L31 17.2L28.4 25.5H19.6L17 17.2L24 12Z" fill="#071318" stroke="#f5b700" stroke-width="1.8"/>
+              <path d="M16 32H32" stroke="#00e676" stroke-width="2" stroke-linecap="round"/>
+              <defs>
+                <linearGradient id="crestGrad" x1="6" y1="3" x2="42" y2="45" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#0f2f24"/>
+                  <stop offset="1" stop-color="#091a24"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </div>
+          <div class="brand-text">
+            <div class="brand-kicker">UNN • MECHATRONICS ENGINEERING • 400 LEVEL</div>
+            <h1 id="leagueTitleHeading">MCT 400L e-Football League</h1>
+          </div>
+        </div>
+
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-ghost btn-sm" id="btnCopyWhatsApp" title="Copy formatted standings & results for WhatsApp">
+            <span class="btn-icon">📋</span> Copy Table
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnLoadDemo" title="Load a sample 6-player, 15-match league to preview">
+            <span class="btn-icon">⚡</span> Demo Data
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" id="btnQuickScore" title="Record a match result">
+            <span class="btn-icon">⚽</span> Record Score
+          </button>
+        </div>
+      </div>
+
+      <!-- Season Progress Ribbon -->
+      <div class="season-ribbon">
+        <div class="ribbon-stats" id="ribbonStats">
+          <div class="stat-pill">
+            <span class="stat-label">Season</span>
+            <span class="stat-value" id="statSeasonName">2026/27</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">Players</span>
+            <span class="stat-value" id="statPlayerCount">0</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">Matches</span>
+            <span class="stat-value" id="statMatchProgress">0 / 0</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">Min Target</span>
+            <span class="stat-value" id="statMinTarget">15</span>
+          </div>
+          <div class="stat-pill">
+            <span class="stat-label">Leader</span>
+            <span class="stat-value stat-leader" id="statLeader">—</span>
+          </div>
+        </div>
+        <div class="progress-wrap" aria-label="League completion progress">
+          <div class="progress-bar-track">
+            <div class="progress-bar-fill" id="seasonProgressBar" style="width: 0%"></div>
+          </div>
+          <span class="progress-pct" id="seasonProgressLabel">0% complete</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Navigation Tabs -->
+    <nav class="nav-tabs" aria-label="League sections">
+      <button type="button" class="nav-tab active" data-tab="standings">
+        <span>🏆</span> League Table
+      </button>
+      <button type="button" class="nav-tab" data-tab="fixtures">
+        <span>📅</span> Fixtures &amp; Scores
+      </button>
+      <button type="button" class="nav-tab" data-tab="players">
+        <span>🎮</span> Players
+      </button>
+      <button type="button" class="nav-tab" data-tab="results">
+        <span>🥇</span> Final Results &amp; Awards
+      </button>
+      <button type="button" class="nav-tab" data-tab="rules">
+        <span>📜</span> Rules &amp; Settings
+      </button>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- Empty / Onboarding Banner (shown when no players or no fixtures yet) -->
+      <section class="onboarding-banner hidden" id="onboardingBanner">
+        <div class="onboarding-copy">
+          <span class="badge badge-gold">READY FOR KICKOFF</span>
+          <h2>Set up the MCT 400L e-Football League</h2>
+          <p>Add your Mechatronics 400L players, generate randomized Premier League–style fixtures (minimum 15 matches), record scores as you play, and track Goal Difference all the way to the Champion trophy. Everything auto-saves in your browser's <code>localStorage</code>.</p>
+        </div>
+        <div class="onboarding-actions">
+          <button type="button" class="btn btn-primary" id="btnStartAddPlayers">+ Add Players</button>
+          <button type="button" class="btn btn-secondary" id="btnOnboardingDemo">Load 15-Match Demo</button>
+        </div>
+      </section>
+
+      <!-- TAB 1: STANDINGS / LEAGUE TABLE -->
+      <section class="tab-panel active" id="tab-standings">
+        <div class="panel-header">
+          <div>
+            <h2>Premier League Standings</h2>
+            <p class="panel-subtitle">Ranked by Points (3W / 1D / 0L), Goal Difference (GD), Goals For (GF), and Head-to-Head.</p>
+          </div>
+          <div class="legend">
+            <span class="legend-item"><i class="dot dot-gold"></i> 1st Champion</span>
+            <span class="legend-item"><i class="dot dot-green"></i> Top 4 / Playoff</span>
+            <span class="legend-item"><i class="dot dot-red"></i> Bottom Zone</span>
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="table-responsive">
+            <table class="standings-table" id="standingsTable">
+              <thead>
+                <tr>
+                  <th class="col-pos">#</th>
+                  <th class="col-player">Player / Club</th>
+                  <th title="Matches Played">MP</th>
+                  <th title="Wins">W</th>
+                  <th title="Draws">D</th>
+                  <th title="Losses">L</th>
+                  <th title="Goals For" class="hide-xs">GF</th>
+                  <th title="Goals Against" class="hide-xs">GA</th>
+                  <th title="Goal Difference">GD</th>
+                  <th title="Points" class="col-pts">Pts</th>
+                  <th class="col-form hide-sm">Form</th>
+                </tr>
+              </thead>
+              <tbody id="standingsBody"></tbody>
+            </table>
+          </div>
+          <div class="empty-state hidden" id="standingsEmpty">
+            <p>No players registered yet. Head to <strong>Players</strong> to add the MCT 400L squad!</p>
+          </div>
+        </div>
+
+        <!-- Mini Overview Grid below table -->
+        <div class="overview-grid">
+          <div class="card">
+            <div class="card-head">
+              <h3>Next Up (Upcoming Fixtures)</h3>
+              <button type="button" class="link-btn" data-goto="fixtures">View all →</button>
+            </div>
+            <div id="nextMatchesList" class="mini-match-list"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Latest Results</h3>
+              <button type="button" class="link-btn" data-goto="fixtures">Record score →</button>
+            </div>
+            <div id="recentResultsList" class="mini-match-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: FIXTURES & SCORES -->
+      <section class="tab-panel" id="tab-fixtures">
+        <div class="panel-header">
+          <div>
+            <h2>Fixtures &amp; Score Center</h2>
+            <p class="panel-subtitle">Auto-generate randomized round-robin fixtures (≥ 15 matches) or add custom matchups manually.</p>
+          </div>
+          <div class="panel-actions">
+            <button type="button" class="btn btn-primary" id="btnOpenGenerateModal">🎲 Generate Random Fixtures</button>
+            <button type="button" class="btn btn-secondary" id="btnOpenCustomFixture">+ Custom Fixture</button>
+          </div>
+        </div>
+
+        <!-- Filter & Matchday Controls -->
+        <div class="card filter-bar">
+          <div class="filter-group">
+            <label for="fixtureFilterStatus">Status</label>
+            <select id="fixtureFilterStatus">
+              <option value="all">All Matches</option>
+              <option value="upcoming">Upcoming Only</option>
+              <option value="played">Completed Only</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="fixtureFilterRound">Matchday</label>
+            <select id="fixtureFilterRound">
+              <option value="all">All Matchdays</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="fixtureFilterPlayer">Player</label>
+            <select id="fixtureFilterPlayer">
+              <option value="all">All Players</option>
+            </select>
+          </div>
+          <div class="filter-spacer"></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="btnShuffleUnplayed" title="Randomize the order of upcoming unplayed fixtures">
+            🔀 Shuffle Upcoming
+          </button>
+          <button type="button" class="btn btn-danger-ghost btn-sm" id="btnClearFixtures" title="Remove all scheduled fixtures">
+            🗑 Clear Fixtures
+          </button>
+        </div>
+
+        <div id="fixturesContainer" class="fixtures-container"></div>
+      </section>
+
+      <!-- TAB 3: PLAYERS -->
+      <section class="tab-panel" id="tab-players">
+        <div class="panel-header">
+          <div>
+            <h2>MCT 400L Squad Roster</h2>
+            <p class="panel-subtitle">Add individual players or paste your entire Mechatronics 400L group list at once.</p>
+          </div>
+        </div>
+
+        <div class="players-layout">
+          <div class="card">
+            <h3>Add Player</h3>
+            <form id="addPlayerForm" class="stack-form">
+              <div class="field">
+                <label for="playerNameInput">Player Name / Tag *</label>
+                <input type="text" id="playerNameInput" placeholder="e.g. Chidi (MCT-014)" maxlength="40" required />
+              </div>
+              <div class="field">
+                <label for="playerClubInput">e-Football Club / Team (Optional)</label>
+                <input type="text" id="playerClubInput" placeholder="e.g. Arsenal, Real Madrid, Man City" maxlength="36" />
+              </div>
+              <div class="field">
+                <label for="playerContactInput">PSN / eFootball ID or Reg Note (Optional)</label>
+                <input type="text" id="playerContactInput" placeholder="e.g. @chidi_mct400" maxlength="36" />
+              </div>
+              <button type="submit" class="btn btn-primary btn-block">+ Register Player</button>
+            </form>
+
+            <hr class="divider" />
+
+            <h3>Bulk Add Players</h3>
+            <p class="help-text">Paste names separated by new lines or commas. Optionally include club with a dash (e.g. <code>Emeka - Barcelona</code>).</p>
+            <form id="bulkAddForm" class="stack-form">
+              <textarea id="bulkPlayersInput" rows="4" placeholder="Chidi - Arsenal&#10;Tunde - Real Madrid&#10;Obinna - Man City&#10;Kelechi - Liverpool&#10;Ibrahim - Chelsea&#10;Nnamdi - Bayern"></textarea>
+              <button type="submit" class="btn btn-secondary btn-block">Add All Players</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>Registered Players (<span id="rosterCount">0</span>)</h3>
+              <button type="button" class="btn btn-danger-ghost btn-sm" id="btnClearPlayers">Clear All</button>
+            </div>
+            <div id="playersGrid" class="players-grid"></div>
+            <div class="empty-state hidden" id="playersEmpty">
+              <p>No players added yet. Add at least 2 players (6 players gives a clean 15-match single round-robin; fewer players can run double/multi-round cycles to reach 15+ matches).</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: FINAL RESULTS & AWARDS -->
+      <section class="tab-panel" id="tab-results">
+        <div class="panel-header">
+          <div>
+            <h2>Season Results &amp; Championship Summary</h2>
+            <p class="panel-subtitle">Live title race status, podium finish, end-of-season awards, and exportable final report.</p>
+          </div>
+          <div class="panel-actions">
+            <button type="button" class="btn btn-primary" id="btnCopyFinalReport">📋 Copy Full Results</button>
+            <button type="button" class="btn btn-secondary" id="btnToggleFinalize">🏁 Finalize Season</button>
+          </div>
+        </div>
+
+        <div id="seasonStatusBanner" class="season-status-card"></div>
+
+        <!-- Podium -->
+        <div id="podiumSection" class="podium-grid"></div>
+
+        <!-- Season Awards & Highlights -->
+        <div id="awardsSection" class="awards-grid"></div>
+
+        <!-- Complete Match Log Summary -->
+        <div class="card">
+          <div class="card-head">
+            <h3>Official Matchday Ledger</h3>
+            <span class="badge badge-muted" id="ledgerCountBadge">0 completed</span>
+          </div>
+          <div id="resultsLedger" class="results-ledger"></div>
+        </div>
+      </section>
+
+      <!-- TAB 5: RULES & SETTINGS -->
+      <section class="tab-panel" id="tab-rules">
+        <div class="panel-header">
+          <div>
+            <h2>Rules, Regulations &amp; League Settings</h2>
+            <p class="panel-subtitle">Official MCT 400L e-Football rulebook, scoring configuration, and local data backup.</p>
+          </div>
+        </div>
+
+        <div class="rules-layout">
+          <!-- Official Rules -->
+          <div class="card">
+            <div class="card-head">
+              <h3>MCT 400L Official Rulebook</h3>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnAddRule">+ Add Rule</button>
+            </div>
+            <div id="rulesList" class="rules-list"></div>
+          </div>
+
+          <!-- Settings & Data Backup -->
+          <div class="stack-col">
+            <div class="card">
+              <h3>League Configuration</h3>
+              <form id="leagueSettingsForm" class="stack-form">
+                <div class="field">
+                  <label for="settingLeagueTitle">League Name</label>
+                  <input type="text" id="settingLeagueTitle" maxlength="60" />
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="settingSeason">Season Label</label>
+                    <input type="text" id="settingSeason" maxlength="20" />
+                  </div>
+                  <div class="field">
+                    <label for="settingMinMatches">Min Total Matches</label>
+                    <input type="number" id="settingMinMatches" min="1" max="200" />
+                  </div>
+                </div>
+                <div class="field-row three">
+                  <div class="field">
+                    <label for="settingWinPts">Win Pts</label>
+                    <input type="number" id="settingWinPts" min="1" max="10" />
+                  </div>
+                  <div class="field">
+                    <label for="settingDrawPts">Draw Pts</label>
+                    <input type="number" id="settingDrawPts" min="0" max="5" />
+                  </div>
+                  <div class="field">
+                    <label for="settingLossPts">Loss Pts</label>
+                    <input type="number" id="settingLossPts" min="0" max="5" />
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="settingMatchDuration">Match Half / Length</label>
+                    <input type="text" id="settingMatchDuration" placeholder="e.g. 6 mins/half" maxlength="30" />
+                  </div>
+                  <div class="field">
+                    <label for="settingPlayoffSpots">Top Qualifying Spots</label>
+                    <input type="number" id="settingPlayoffSpots" min="1" max="16" />
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-primary">Save Settings</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <h3>Local Storage &amp; Backup</h3>
+              <p class="help-text">All players, fixtures, scores, and rules are stored locally in this browser. Export a JSON backup to transfer devices or safeguard your season before clearing browser data.</p>
+              <div class="backup-actions">
+                <button type="button" class="btn btn-secondary" id="btnExportJson">⬇ Export Backup (.json)</button>
+                <label class="btn btn-ghost file-btn">
+                  ⬆ Import Backup
+                  <input type="file" id="importJsonInput" accept="application/json,.json" hidden />
+                </label>
+                <button type="button" class="btn btn-danger-ghost" id="btnResetAllData">⚠ Factory Reset All</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <span>MCT 400L e-Football League • Department of Mechatronics Engineering, UNN</span>
+      <span>Stored locally via <code>localStorage</code> • Static &amp; GitHub Pages Ready</span>
+    </footer>
+  </div>
+
+  <!-- MODAL: GENERATE RANDOM FIXTURES -->
+  <div class="modal-backdrop hidden" id="generateModal" role="dialog" aria-modal="true" aria-labelledby="generateModalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="generateModalTitle">Generate Random League Fixtures</h3>
+        <button type="button" class="icon-close" data-close="generateModal" aria-label="Close">✕</button>
+      </div>
+      <form id="generateFixturesForm" class="stack-form">
+        <div class="field">
+          <label for="genFormatMode">Fixture Format</label>
+          <select id="genFormatMode">
+            <option value="min_matches">Auto-Cycle to Meet Minimum Matches (≥ Target)</option>
+            <option value="single">Single Round-Robin (Play each once)</option>
+            <option value="double">Double Round-Robin (Home &amp; Away)</option>
+            <option value="triple">Triple Round-Robin (3x cycles)</option>
+          </select>
+        </div>
+        <div class="field" id="genMinMatchesWrap">
+          <label for="genTargetMatches">Minimum Total Matches</label>
+          <input type="number" id="genTargetMatches" min="1" max="200" value="15" />
+          <small class="help-text">If one round-robin has fewer than 15 matches, extra randomized rounds are added automatically so the league runs at least 15 matches.</small>
+        </div>
+        <div class="field">
+          <label for="genReplaceMode">Existing Fixtures</label>
+          <select id="genReplaceMode">
+            <option value="replace_all">Replace all fixtures (fresh schedule)</option>
+            <option value="replace_unplayed">Keep played matches, regenerate unplayed</option>
+            <option value="append">Append new cycle after existing fixtures</option>
+          </select>
+        </div>
+        <div class="preview-box" id="genPreviewBox"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close="generateModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">🎲 Generate Schedule</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CUSTOM FIXTURE -->
+  <div class="modal-backdrop hidden" id="customFixtureModal" role="dialog" aria-modal="true" aria-labelledby="customFixtureTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="customFixtureTitle">Add Custom Fixture</h3>
+        <button type="button" class="icon-close" data-close="customFixtureModal" aria-label="Close">✕</button>
+      </div>
+      <form id="customFixtureForm" class="stack-form">
+        <div class="field-row">
+          <div class="field">
+            <label for="customHomeSelect">Home Player</label>
+            <select id="customHomeSelect" required></select>
+          </div>
+          <div class="field">
+            <label for="customAwaySelect">Away Player</label>
+            <select id="customAwaySelect" required></select>
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="customRoundInput">Matchday / Round</label>
+            <input type="number" id="customRoundInput" min="1" max="99" value="1" required />
+          </div>
+          <div class="field">
+            <label for="customLabelInput">Note / Console (Optional)</label>
+            <input type="text" id="customLabelInput" placeholder="e.g. PS5 #1 / Decider" maxlength="32" />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close="customFixtureModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">+ Add Fixture</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: RECORD / EDIT SCORE -->
+  <div class="modal-backdrop hidden" id="scoreModal" role="dialog" aria-modal="true" aria-labelledby="scoreModalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="scoreModalTitle">Record Match Score</h3>
+        <button type="button" class="icon-close" data-close="scoreModal" aria-label="Close">✕</button>
+      </div>
+      <form id="scoreForm" class="stack-form">
+        <div class="field" id="scoreFixturePickerWrap">
+          <label for="scoreFixtureSelect">Select Fixture</label>
+          <select id="scoreFixtureSelect"></select>
+        </div>
+        <div class="scoreboard-editor" id="scoreboardEditor">
+          <div class="score-side">
+            <span class="score-role">HOME</span>
+            <strong id="scoreHomeName">—</strong>
+            <input type="number" id="scoreHomeInput" min="0" max="99" value="0" required />
+          </div>
+          <div class="score-vs">VS</div>
+          <div class="score-side">
+            <span class="score-role">AWAY</span>
+            <strong id="scoreAwayName">—</strong>
+            <input type="number" id="scoreAwayInput" min="0" max="99" value="0" required />
+          </div>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="scoreTagSelect">Match Outcome Type</label>
+            <select id="scoreTagSelect">
+              <option value="normal">Normal Full-Time</option>
+              <option value="walkover_home">Walkover (Home Awarded 3-0)</option>
+              <option value="walkover_away">Walkover (Away Awarded 3-0)</option>
+              <option value="forfeit">Forfeit / Rage Quit</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="scoreNoteInput">Match Note (Optional)</label>
+            <input type="text" id="scoreNoteInput" placeholder="e.g. Last minute winner!" maxlength="48" />
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-danger-ghost hidden" id="btnClearThisScore">Reset to Upcoming</button>
+          <div class="filter-spacer"></div>
+          <button type="button" class="btn btn-ghost" data-close="scoreModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Score</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: EDIT PLAYER -->
+  <div class="modal-backdrop hidden" id="editPlayerModal" role="dialog" aria-modal="true" aria-labelledby="editPlayerTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="editPlayerTitle">Edit Player</h3>
+        <button type="button" class="icon-close" data-close="editPlayerModal" aria-label="Close">✕</button>
+      </div>
+      <form id="editPlayerForm" class="stack-form">
+        <input type="hidden" id="editPlayerId" />
+        <div class="field">
+          <label for="editPlayerName">Player Name / Tag *</label>
+          <input type="text" id="editPlayerName" maxlength="40" required />
+        </div>
+        <div class="field">
+          <label for="editPlayerClub">Club / Team (Optional)</label>
+          <input type="text" id="editPlayerClub" maxlength="36" />
+        </div>
+        <div class="field">
+          <label for="editPlayerContact">ID / Note (Optional)</label>
+          <input type="text" id="editPlayerContact" maxlength="36" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close="editPlayerModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD / EDIT RULE -->
+  <div class="modal-backdrop hidden" id="ruleModal" role="dialog" aria-modal="true" aria-labelledby="ruleModalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="ruleModalTitle">Add / Edit League Rule</h3>
+        <button type="button" class="icon-close" data-close="ruleModal" aria-label="Close">✕</button>
+      </div>
+      <form id="ruleForm" class="stack-form">
+        <input type="hidden" id="ruleEditId" />
+        <div class="field">
+          <label for="ruleTitleInput">Rule Title *</label>
+          <input type="text" id="ruleTitleInput" placeholder="e.g. Disconnection Protocol" maxlength="60" required />
+        </div>
+        <div class="field">
+          <label for="ruleCategorySelect">Category</label>
+          <select id="ruleCategorySelect">
+            <option value="Format & Scoring">Format &amp; Scoring</option>
+            <option value="Match Settings">Match Settings</option>
+            <option value="Conduct & Fair Play">Conduct &amp; Fair Play</option>
+            <option value="Walkovers & Disputes">Walkovers &amp; Disputes</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="ruleBodyInput">Regulation Details *</label>
+          <textarea id="ruleBodyInput" rows="4" required placeholder="Describe the official regulation..."></textarea>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close="ruleModal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Rule</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="./engine.js"></script>
+  <script src="./storage.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
