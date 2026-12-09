@@ -125,7 +125,8 @@
       players: players,
       fixtures: global.LeagueEngine.reindexFixtures(fixtures),
       rules: rules,
-      updatedAt: raw.updatedAt || new Date().toISOString()
+      updatedAt: raw.updatedAt || new Date().toISOString(),
+      publishedAt: raw.publishedAt || null
     };
   }
 

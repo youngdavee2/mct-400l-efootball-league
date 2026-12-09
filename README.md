@@ -2,7 +2,18 @@
 
 A zero-backend, Premier League–style e-Football league management web app built for **Mechatronics Engineering (MCT), 400 Level, University of Nigeria, Nsukka (UNN)**.
 
-All players, fixtures, scores, rules, and league settings persist automatically in `localStorage`, with JSON export/import backups and instant deployment to **GitHub Pages**.
+## Public Link vs. Admin Link (David)
+
+- **Public Read-Only Link (For Everybody in MCT 400L)**:
+  `https://youngdavee2.github.io/mct-400l-efootball-league/`
+  - Loads live data from `league-data.json` in read-only mode.
+  - Classmates can view the Premier League table, Goal Difference, upcoming fixtures & 48h countdowns, past results, awards, and official rules—without being able to alter scores or players.
+
+- **Admin Link (For David)**:
+  `https://youngdavee2.github.io/mct-400l-efootball-league/?admin=1`
+  - Unlocks player registration, randomized & custom fixture generation, score recording, 48h clock controls, rulebook editing, and **🚀 Publish Live**.
+  - Clicking **⚙ Setup** lets David connect a GitHub Fine-Grained Personal Access Token (stored **only** in David's own browser `localStorage`, never committed to GitHub) scoped solely to `mct-400l-efootball-league` with **Contents: Read and write** permission.
+  - After recording scores or adding players, clicking **🚀 Publish Live** commits the updated `league-data.json` directly to GitHub so everyone's public link updates in ~30–60 seconds.
 
 ## Features
 
@@ -14,7 +25,7 @@ All players, fixtures, scores, rules, and league settings persist automatically 
 - **48-Hour No-Play Rule**: Active fixtures run on a 48-hour clock (sequential by Matchday or all at once). If 48 hours pass without a match played or score recorded, both players automatically take a loss (`+1 MP`, `+1 L`, `+0 Pts`, `0 GD`) and the league advances to the next Matchday.
 - **Premier League Standings (`League Table` tab)**:
   - Tracks `MP`, `W`, `D`, `L`, `GF`, `GA`, `GD`, `Pts` (3W / 1D / 0L), and last-5 `Form` badges.
-  - Tiebreakers: Points -> Goal Difference -> Goals Scored -> Head-to-Head record.
+  - Tiebreakers: Points → Goal Difference → Goals Scored → Head-to-Head record.
 - **Season Results & Awards (`Final Results & Awards` tab)**:
   - Live progress vs. 15-match minimum target, Championship Podium, Golden Attack, Brick Wall Defense, Biggest Win, Goal Thriller, and full Matchday Ledger.
 - **Rules & Settings (`Rules & Settings` tab)**:
@@ -22,28 +33,24 @@ All players, fixtures, scores, rules, and league settings persist automatically 
 
 ## Run Locally
 
-Because it uses standard static scripts (no build step required), you can either:
-1. Open `index.html` directly in your browser, **or**
-2. Serve locally with Node or Python:
-   ```bash
-   npx serve .
-   ```
+Because the public viewer loads `./league-data.json` via `fetch`, run a static local server inside `mct-400l-efootball-league`:
+
+```bash
+npx serve .
+```
+
+Then open:
+- Public view: `http://localhost:3000/`
+- Admin view: `http://localhost:3000/?admin=1`
 
 ## Launch on GitHub Pages
 
-From inside the `mct-400l-efootball-league` folder:
-
-```bash
-git init
-git add .
-git commit -m "Initial commit: MCT 400L e-Football League"
-git branch -M main
-git remote add origin https://github.com/<YOUR_USERNAME>/mct-400l-efootball-league.git
-git push -u origin main
-```
-
-Then on GitHub:
-1. Open your repository **Settings** -> **Pages**.
-2. Under **Build and deployment**, set **Source** to **Deploy from a branch**.
-3. Select branch **`main`** and folder **`/ (root)`**, then click **Save**.
-4. Share the generated `https://<YOUR_USERNAME>.github.io/mct-400l-efootball-league/` link with your 400L classmates.
+1. Make sure the `youngdavee2/mct-400l-efootball-league` repository is **Public** (**Settings → Danger Zone → Change visibility**).
+2. Push all files (`index.html`, `styles.css`, `engine.js`, `storage.js`, `publisher.js`, `app.js`, `league-data.json`, `README.md`) to `main`:
+   ```bash
+   git add .
+   git commit -m "Publish MCT 400L e-Football League with Admin & Public links"
+   git push origin main
+   ```
+3. Under **Settings → Pages**, set **Source** to **Deploy from a branch**, select **`main`** and **`/ (root)`**, and click **Save**.
+4. Open `https://youngdavee2.github.io/mct-400l-efootball-league/?admin=1`, click **⚙ Setup** once to enter your GitHub Fine-Grained Token, and share `https://youngdavee2.github.io/mct-400l-efootball-league/` with MCT 400L!

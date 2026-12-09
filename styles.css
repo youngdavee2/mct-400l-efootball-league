@@ -67,6 +67,95 @@ code {
   display: none !important;
 }
 
+body.is-viewer .admin-only {
+  display: none !important;
+}
+
+body.is-admin .viewer-only {
+  display: none !important;
+}
+
+body.is-viewer .players-layout {
+  grid-template-columns: 1fr;
+}
+
+.mode-strip {
+  border-top: 1px solid var(--border-subtle);
+  background: rgba(14, 23, 32, 0.85);
+  padding: 8px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.mode-strip-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mode-strip-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.modal-lg {
+  max-width: 580px;
+}
+
+.share-links-box {
+  background: rgba(7, 13, 18, 0.6);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.copy-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.copy-row input {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
+.viewer-settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.viewer-setting-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  background: rgba(7, 13, 18, 0.55);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 0.88rem;
+}
+
+.viewer-setting-row span {
+  color: var(--text-muted);
+}
+
+.viewer-setting-row strong {
+  font-family: var(--font-mono);
+  color: var(--text-main);
+}
+
 .app-shell {
   max-width: 1200px;
   margin: 0 auto;

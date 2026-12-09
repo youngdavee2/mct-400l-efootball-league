@@ -3,10 +3,16 @@
 
   const Engine = window.LeagueEngine;
   const Storage = window.LeagueStorage;
+  const Publisher = window.LeaguePublisher;
 
-  let state = Storage.loadState();
+  const isAdmin = Publisher.isAdminMode();
+  let viewerSource = isAdmin ? "admin_local" : "loading";
+  let state = isAdmin ? Storage.loadState() : Engine.createInitialState();
   let activeTab = "standings";
   let activeScoreFixtureId = null;
+
+  document.body.classList.toggle("is-admin", isAdmin);
+  document.body.classList.toggle("is-viewer", !isAdmin);
 
   function $(id) {
     return document.getElementById(id);
@@ -33,6 +39,7 @@
   }
 
   function commitState(nextState) {
+    if (!isAdmin) return;
     const preSaved = Storage.sanitizeState(nextState);
     const synced = Engine.syncFixtureDeadlines(preSaved.fixtures, preSaved.settings);
     if (synced.changed) {
@@ -56,18 +63,23 @@
   function runDeadlineCheck(showToastOnExpiry) {
     const synced = Engine.syncFixtureDeadlines(state.fixtures, state.settings);
     if (synced.changed) {
-      state = Storage.saveState(Object.assign({}, state, { fixtures: synced.fixtures }));
-      renderAll();
-      if (showToastOnExpiry && synced.expiredFixtures.length > 0) {
-        const n = synced.expiredFixtures.length;
-        showToast(
-          n +
-            " fixture" +
-            (n > 1 ? "s" : "") +
-            " exceeded " +
-            state.settings.forfeitHours +
-            "h without a score — marked Both Lost (+1 MP, +0 Pts)."
-        );
+      if (isAdmin) {
+        state = Storage.saveState(Object.assign({}, state, { fixtures: synced.fixtures }));
+        renderAll();
+        if (showToastOnExpiry && synced.expiredFixtures.length > 0) {
+          const n = synced.expiredFixtures.length;
+          showToast(
+            n +
+              " fixture" +
+              (n > 1 ? "s" : "") +
+              " exceeded " +
+              state.settings.forfeitHours +
+              "h without a score — marked Both Lost (+1 MP, +0 Pts)."
+          );
+        }
+      } else {
+        state = Object.assign({}, state, { fixtures: synced.fixtures });
+        renderAll();
       }
       return;
     }
@@ -75,6 +87,61 @@
     const summary = Engine.computeSeasonSummary(state.players, state.fixtures, state.settings);
     renderStandingsTab(summary);
     renderFixturesTab();
+  }
+
+  function formatTimestamp(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "—";
+    return d.toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit"
+    });
+  }
+
+  async function loadPublicLiveData(showSuccessToast) {
+    try {
+      const remoteRaw = await Publisher.fetchRemoteLeagueData();
+      const sanitized = Storage.sanitizeState(remoteRaw);
+      const synced = Engine.syncFixtureDeadlines(sanitized.fixtures, sanitized.settings);
+      sanitized.fixtures = synced.fixtures;
+      state = sanitized;
+      viewerSource = "remote";
+      renderAll();
+      if (showSuccessToast) showToast("Refreshed latest published standings!");
+    } catch (_err) {
+      const localFallback = Storage.loadState();
+      const synced = Engine.syncFixtureDeadlines(localFallback.fixtures, localFallback.settings);
+      localFallback.fixtures = synced.fixtures;
+      state = localFallback;
+      viewerSource = "local_fallback";
+      renderAll();
+      if (showSuccessToast) {
+        showToast("Showing local preview (deploy on GitHub Pages for live league-data.json).", true);
+      }
+    }
+  }
+
+  async function hydrateAdminIfEmpty() {
+    if (!isAdmin) return;
+    if (state.players.length > 0 || state.fixtures.length > 0) return;
+    try {
+      const remoteRaw = await Publisher.fetchRemoteLeagueData();
+      const sanitized = Storage.sanitizeState(remoteRaw);
+      if (sanitized.players.length > 0 || sanitized.fixtures.length > 0) {
+        state = Storage.saveState(sanitized);
+        Publisher.savePublishMeta({
+          lastPublishedAt: sanitized.publishedAt || sanitized.updatedAt,
+          lastPublishedDigest: Publisher.computeStateDigest(state)
+        });
+        renderAll();
+        showToast("Loaded existing live league data from GitHub.");
+      }
+    } catch (_err) {
+      // No remote data yet or opened via file:// — ignore silently
+    }
   }
 
   function switchTab(tabName) {
@@ -105,6 +172,45 @@
     return map;
   }
 
+  function renderModeStrip() {
+    const el = $("modeStripText");
+    if (isAdmin) {
+      const meta = Publisher.loadPublishMeta();
+      const cfg = Publisher.loadGitHubConfig();
+      const currentDigest = Publisher.computeStateDigest(state);
+      const hasContent = state.players.length > 0 || state.fixtures.length > 0;
+      const inSync = Boolean(meta.lastPublishedAt && meta.lastPublishedDigest === currentDigest);
+
+      if (!cfg.token) {
+        el.innerHTML =
+          '<span class="badge badge-gold">SETUP NEEDED</span> Click <strong>⚙ Setup</strong> once to connect your GitHub token so <strong>Publish Live</strong> pushes straight to everyone\'s link.';
+      } else if (inSync) {
+        el.innerHTML =
+          '<span class="badge badge-green">✓ Live in Sync</span> Public link updated at ' +
+          escapeHtml(formatTimestamp(meta.lastPublishedAt));
+      } else if (hasContent) {
+        el.innerHTML =
+          '<span class="badge badge-gold">● Unpublished Changes</span> Saved locally — click <strong>🚀 Publish Live</strong> so classmates see updates.';
+      } else {
+        el.innerHTML =
+          '<span class="badge badge-muted">ADMIN WORKSPACE</span> Add players &amp; fixtures, then click <strong>Publish Live</strong>.';
+      }
+      return;
+    }
+
+    if (viewerSource === "loading") {
+      el.innerHTML = '<span class="badge badge-muted">LOADING</span> Fetching official league standings...';
+    } else if (viewerSource === "local_fallback") {
+      el.innerHTML =
+        '<span class="badge badge-muted">LOCAL PREVIEW</span> Showing browser cache (live <code>league-data.json</code> loads when hosted on GitHub Pages).';
+    } else {
+      const ts = state.publishedAt || state.updatedAt;
+      el.innerHTML =
+        '<span class="badge badge-green">LIVE OFFICIAL TABLE</span> Read-only view • Last published by David: ' +
+        escapeHtml(formatTimestamp(ts));
+    }
+  }
+
   function renderHeaderAndOnboarding(summary) {
     $("leagueTitleHeading").textContent = state.settings.title || "MCT 400L e-Football League";
     document.title = (state.settings.title || "MCT 400L e-Football League") + " — UNN Mechatronics";
@@ -122,12 +228,18 @@
         ? summary.completionPct + "% (" + summary.playedMatches + "/" + summary.totalMatches + ")"
         : "No fixtures yet";
 
-    const showOnboarding = state.players.length === 0 || state.fixtures.length === 0;
+    const showOnboarding = isAdmin && (state.players.length === 0 || state.fixtures.length === 0);
     $("onboardingBanner").classList.toggle("hidden", !showOnboarding);
+
+    const showViewerWaiting = !isAdmin && viewerSource !== "loading" && state.players.length === 0;
+    $("viewerWaitingBanner").classList.toggle("hidden", !showViewerWaiting);
 
     const hasFixtures = state.fixtures.length > 0;
     $("btnQuickScore").disabled = !hasFixtures;
     $("btnQuickScore").title = hasFixtures ? "Record a match result" : "Generate or add fixtures first";
+
+    $("linkViewPublic").href = Publisher.getPublicUrl();
+    renderModeStrip();
   }
 
   function renderStandingsTab(summary) {
@@ -258,9 +370,11 @@
                 escapeHtml(playerMap[f.awayId].name) +
                 "</strong></span>" +
                 "</div>" +
-                '<button type="button" class="btn btn-primary btn-xs" data-record-fixture="' +
-                escapeHtml(f.id) +
-                '">Score</button>' +
+                (isAdmin
+                  ? '<button type="button" class="btn btn-primary btn-xs" data-record-fixture="' +
+                    escapeHtml(f.id) +
+                    '">Score</button>'
+                  : "") +
                 "</div>"
               );
             })
@@ -483,30 +597,32 @@
               (away.club ? '<span class="fixture-team-club">' + escapeHtml(away.club) + "</span>" : "") +
               "</div>" +
               "</div>" +
-              '<div class="fixture-actions">' +
-              '<button type="button" class="btn ' +
-              (played ? "btn-secondary" : "btn-primary") +
-              ' btn-sm" data-record-fixture="' +
-              escapeHtml(f.id) +
-              '">' +
-              (played ? "Edit Score" : "Record Score") +
-              "</button>" +
-              (!played && state.settings.autoForfeitEnabled && f.deadlineAt
-                ? '<button type="button" class="btn btn-ghost btn-sm" data-reset-timer="' +
+              (isAdmin
+                ? '<div class="fixture-actions">' +
+                  '<button type="button" class="btn ' +
+                  (played ? "btn-secondary" : "btn-primary") +
+                  ' btn-sm" data-record-fixture="' +
                   escapeHtml(f.id) +
-                  '" title="Restart ' +
-                  (state.settings.forfeitHours || 48) +
-                  'h countdown">↻ ' +
-                  (state.settings.forfeitHours || 48) +
-                  "h</button>"
+                  '">' +
+                  (played ? "Edit Score" : "Record Score") +
+                  "</button>" +
+                  (!played && state.settings.autoForfeitEnabled && f.deadlineAt
+                    ? '<button type="button" class="btn btn-ghost btn-sm" data-reset-timer="' +
+                      escapeHtml(f.id) +
+                      '" title="Restart ' +
+                      (state.settings.forfeitHours || 48) +
+                      'h countdown">↻ ' +
+                      (state.settings.forfeitHours || 48) +
+                      "h</button>"
+                    : "") +
+                  '<button type="button" class="btn btn-ghost btn-sm" data-swap-fixture="' +
+                  escapeHtml(f.id) +
+                  '" title="Swap Home/Away">⇄</button>' +
+                  '<button type="button" class="btn btn-danger-ghost btn-sm" data-delete-fixture="' +
+                  escapeHtml(f.id) +
+                  '" title="Delete fixture">✕</button>' +
+                  "</div>"
                 : "") +
-              '<button type="button" class="btn btn-ghost btn-sm" data-swap-fixture="' +
-              escapeHtml(f.id) +
-              '" title="Swap Home/Away">⇄</button>' +
-              '<button type="button" class="btn btn-danger-ghost btn-sm" data-delete-fixture="' +
-              escapeHtml(f.id) +
-              '" title="Delete fixture">✕</button>' +
-              "</div>" +
               "</div>"
             );
           })
@@ -587,14 +703,16 @@
           st.pts +
           "</span>" +
           "</div>" +
-          '<div class="player-card-actions">' +
-          '<button type="button" class="btn btn-ghost btn-xs" data-edit-player="' +
-          escapeHtml(player.id) +
-          '">Edit</button>' +
-          '<button type="button" class="btn btn-danger-ghost btn-xs" data-remove-player="' +
-          escapeHtml(player.id) +
-          '">Remove</button>' +
-          "</div>" +
+          (isAdmin
+            ? '<div class="player-card-actions">' +
+              '<button type="button" class="btn btn-ghost btn-xs" data-edit-player="' +
+              escapeHtml(player.id) +
+              '">Edit</button>' +
+              '<button type="button" class="btn btn-danger-ghost btn-xs" data-remove-player="' +
+              escapeHtml(player.id) +
+              '">Remove</button>' +
+              "</div>"
+            : "") +
           "</div>"
         );
       })
@@ -802,14 +920,16 @@
           ". " +
           escapeHtml(rule.title) +
           "</span></div>" +
-          '<div class="fixture-actions">' +
-          '<button type="button" class="btn btn-ghost btn-xs" data-edit-rule="' +
-          escapeHtml(rule.id) +
-          '">Edit</button>' +
-          '<button type="button" class="btn btn-danger-ghost btn-xs" data-delete-rule="' +
-          escapeHtml(rule.id) +
-          '">✕</button>' +
-          "</div>" +
+          (isAdmin
+            ? '<div class="fixture-actions">' +
+              '<button type="button" class="btn btn-ghost btn-xs" data-edit-rule="' +
+              escapeHtml(rule.id) +
+              '">Edit</button>' +
+              '<button type="button" class="btn btn-danger-ghost btn-xs" data-delete-rule="' +
+              escapeHtml(rule.id) +
+              '">✕</button>' +
+              "</div>"
+            : "") +
           "</div>" +
           '<p class="rule-body">' +
           escapeHtml(rule.body) +
@@ -818,6 +938,30 @@
         );
       })
       .join("");
+
+    $("viewerSettingsSummary").innerHTML =
+      '<div class="viewer-setting-row"><span>Season</span><strong>' +
+      escapeHtml(state.settings.season) +
+      "</strong></div>" +
+      '<div class="viewer-setting-row"><span>Points (W / D / L)</span><strong>' +
+      state.settings.winPts +
+      " / " +
+      state.settings.drawPts +
+      " / " +
+      state.settings.lossPts +
+      "</strong></div>" +
+      '<div class="viewer-setting-row"><span>Min League Matches</span><strong>' +
+      state.settings.minMatches +
+      "</strong></div>" +
+      '<div class="viewer-setting-row"><span>Match Duration</span><strong>' +
+      escapeHtml(state.settings.matchDuration) +
+      "</strong></div>" +
+      '<div class="viewer-setting-row"><span>Auto No-Play Rule</span><strong>' +
+      (state.settings.autoForfeitEnabled ? (state.settings.forfeitHours || 48) + "h (Both Lose)" : "Off") +
+      "</strong></div>" +
+      '<div class="viewer-setting-row"><span>Qualifying / Playoff Spots</span><strong>Top ' +
+      state.settings.playoffSpots +
+      "</strong></div>";
 
     $("settingLeagueTitle").value = state.settings.title;
     $("settingSeason").value = state.settings.season;
@@ -1019,6 +1163,62 @@
     return true;
   }
 
+  function downloadLeagueDataJson() {
+    const payload = Object.assign({}, state, {
+      publishedAt: new Date().toISOString()
+    });
+    const blob = new Blob([JSON.stringify(payload, null, 2) + "\n"], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "league-data.json";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showToast("Downloaded league-data.json.");
+  }
+
+  function openPublishSetupModal() {
+    if (!isAdmin) return;
+    const cfg = Publisher.loadGitHubConfig();
+    $("sharePublicUrlInput").value = Publisher.getPublicUrl();
+    $("shareAdminUrlInput").value = Publisher.getAdminUrl();
+    $("ghOwnerInput").value = cfg.owner;
+    $("ghRepoInput").value = cfg.repo;
+    $("ghBranchInput").value = cfg.branch;
+    $("ghPathInput").value = cfg.path;
+    $("ghTokenInput").value = cfg.token;
+    openModal("publishSetupModal");
+  }
+
+  async function handlePublishLive(configOverride) {
+    if (!isAdmin) return;
+    const cfg = configOverride || Publisher.loadGitHubConfig();
+    if (!cfg.token) {
+      openPublishSetupModal();
+      showToast("Add your GitHub token once to enable 1-click Publish Live.");
+      return;
+    }
+
+    const btn = $("btnPublishLive");
+    const origText = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = "Publishing...";
+
+    try {
+      await Publisher.publishToGitHub(state, cfg);
+      renderModeStrip();
+      closeModal("publishSetupModal");
+      showToast("Published live! Public link updates in ~30–60s.");
+    } catch (err) {
+      showToast("Publish failed: " + (err && err.message ? err.message : "Unknown error"), true);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = origText;
+    }
+  }
+
   // Event Wiring
   function bindEvents() {
     document.querySelectorAll(".nav-tab").forEach(function (btn) {
@@ -1069,6 +1269,108 @@
 
     $("btnCopyFinalReport").addEventListener("click", function () {
       copyText(Engine.formatWhatsAppReport(state, true), "Full season results copied!");
+    });
+
+    $("btnRefreshLive").addEventListener("click", function () {
+      loadPublicLiveData(true);
+    });
+
+    $("btnPublishLive").addEventListener("click", function () {
+      handlePublishLive(null);
+    });
+
+    $("btnOpenPublishSetup").addEventListener("click", openPublishSetupModal);
+
+    $("btnCopyPublicLink").addEventListener("click", function () {
+      copyText(Publisher.getPublicUrl(), "Copied Public Link for MCT 400L!");
+    });
+
+    $("btnModalCopyPublic").addEventListener("click", function () {
+      copyText($("sharePublicUrlInput").value, "Copied Public Link!");
+    });
+
+    $("btnModalCopyAdmin").addEventListener("click", function () {
+      copyText($("shareAdminUrlInput").value, "Copied David's Admin Link!");
+    });
+
+    $("btnDownloadLeagueJson").addEventListener("click", downloadLeagueDataJson);
+
+    $("btnPullFromGitHub").addEventListener("click", async function () {
+      if (!isAdmin) return;
+      try {
+        const cfg = {
+          owner: $("ghOwnerInput").value.trim(),
+          repo: $("ghRepoInput").value.trim(),
+          branch: $("ghBranchInput").value.trim(),
+          path: $("ghPathInput").value.trim(),
+          token: $("ghTokenInput").value.trim()
+        };
+        let remoteRaw;
+        if (cfg.token) {
+          const endpoint =
+            "https://api.github.com/repos/" +
+            encodeURIComponent(cfg.owner) +
+            "/" +
+            encodeURIComponent(cfg.repo) +
+            "/contents/" +
+            cfg.path
+              .split("/")
+              .map(encodeURIComponent)
+              .join("/") +
+            "?ref=" +
+            encodeURIComponent(cfg.branch) +
+            "&t=" +
+            Date.now();
+          const res = await fetch(endpoint, {
+            headers: {
+              Accept: "application/vnd.github.raw+json",
+              Authorization: "Bearer " + cfg.token,
+              "X-GitHub-Api-Version": "2022-11-28"
+            },
+            cache: "no-store"
+          });
+          if (!res.ok) throw new Error("GitHub pull failed (HTTP " + res.status + ")");
+          remoteRaw = await res.json();
+        } else {
+          remoteRaw = await Publisher.fetchRemoteLeagueData();
+        }
+        if (
+          (state.players.length > 0 || state.fixtures.length > 0) &&
+          !window.confirm("Replace your local Admin draft with the live data from GitHub?")
+        ) {
+          return;
+        }
+        const sanitized = Storage.sanitizeState(remoteRaw);
+        state = Storage.saveState(sanitized);
+        Publisher.savePublishMeta({
+          lastPublishedAt: sanitized.publishedAt || sanitized.updatedAt,
+          lastPublishedDigest: Publisher.computeStateDigest(state)
+        });
+        renderAll();
+        closeModal("publishSetupModal");
+        showToast("Pulled latest live data from GitHub!");
+      } catch (err) {
+        showToast("Pull failed: " + (err && err.message ? err.message : "Could not fetch"), true);
+      }
+    });
+
+    $("githubSetupForm").addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!isAdmin) return;
+      const cfg = Publisher.saveGitHubConfig({
+        owner: $("ghOwnerInput").value,
+        repo: $("ghRepoInput").value,
+        branch: $("ghBranchInput").value,
+        path: $("ghPathInput").value,
+        token: $("ghTokenInput").value
+      });
+      if (!cfg.token) {
+        renderModeStrip();
+        closeModal("publishSetupModal");
+        showToast("Repo settings saved (add token when ready to publish).");
+        return;
+      }
+      handlePublishLive(cfg);
     });
 
     $("btnQuickScore").addEventListener("click", function () {
@@ -1373,6 +1675,7 @@
 
     // Click delegation for recording/editing/swapping/deleting fixtures across Standings + Fixtures
     document.addEventListener("click", function (e) {
+      if (!isAdmin) return;
       const recBtn = e.target.closest("[data-record-fixture]");
       if (recBtn) {
         const fid = recBtn.getAttribute("data-record-fixture");
@@ -1627,6 +1930,7 @@
     });
 
     $("btnResetAllData").addEventListener("click", function () {
+      if (!isAdmin) return;
       if (!window.confirm("Factory reset EVERYTHING (players, scores, fixtures, and custom rules)?")) return;
       state = Storage.clearState();
       renderAll();
@@ -1635,9 +1939,15 @@
   }
 
   bindEvents();
-  renderAll();
-  runDeadlineCheck(true);
-  window.setInterval(function () {
+  if (isAdmin) {
+    renderAll();
     runDeadlineCheck(true);
+    hydrateAdminIfEmpty();
+  } else {
+    renderAll();
+    loadPublicLiveData(false);
+  }
+  window.setInterval(function () {
+    runDeadlineCheck(isAdmin);
   }, 30000);
 })();

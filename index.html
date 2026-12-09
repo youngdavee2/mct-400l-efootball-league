@@ -34,15 +34,35 @@
         </div>
 
         <div class="topbar-actions">
+          <span class="badge badge-sky viewer-only" id="viewerModeBadge">👁 Public Live View</span>
+          <span class="badge badge-gold admin-only" id="adminModeBadge">👑 Admin (David)</span>
+          <button type="button" class="btn btn-ghost btn-sm viewer-only" id="btnRefreshLive" title="Fetch latest scores published by David">
+            <span class="btn-icon">↻</span> Refresh
+          </button>
           <button type="button" class="btn btn-ghost btn-sm" id="btnCopyWhatsApp" title="Copy formatted standings & results for WhatsApp">
             <span class="btn-icon">📋</span> Copy Table
           </button>
-          <button type="button" class="btn btn-ghost btn-sm" id="btnLoadDemo" title="Load a sample 6-player, 15-match league to preview">
+          <button type="button" class="btn btn-ghost btn-sm admin-only" id="btnLoadDemo" title="Load a sample 6-player, 15-match league to preview">
             <span class="btn-icon">⚡</span> Demo Data
           </button>
-          <button type="button" class="btn btn-primary btn-sm" id="btnQuickScore" title="Record a match result">
+          <button type="button" class="btn btn-secondary btn-sm admin-only" id="btnQuickScore" title="Record a match result">
             <span class="btn-icon">⚽</span> Record Score
           </button>
+          <button type="button" class="btn btn-primary btn-sm admin-only" id="btnPublishLive" title="Publish your updates live to everyone's link">
+            <span class="btn-icon">🚀</span> Publish Live
+          </button>
+          <button type="button" class="btn btn-ghost btn-sm admin-only" id="btnOpenPublishSetup" title="Configure GitHub Auto-Publish & Share Links">
+            ⚙ Setup
+          </button>
+        </div>
+      </div>
+
+      <!-- Mode / Publish Status Bar -->
+      <div class="mode-strip" id="modeStrip">
+        <div class="mode-strip-info" id="modeStripText">Loading league data...</div>
+        <div class="mode-strip-actions admin-only">
+          <button type="button" class="link-btn" id="btnCopyPublicLink">📋 Copy Public Link</button>
+          <a class="link-btn" id="linkViewPublic" href="./">👁 Preview Public View</a>
         </div>
       </div>
 
@@ -100,16 +120,25 @@
 
     <!-- Main Content Area -->
     <main class="main-content">
-      <!-- Empty / Onboarding Banner (shown when no players or no fixtures yet) -->
-      <section class="onboarding-banner hidden" id="onboardingBanner">
+      <!-- Empty / Onboarding Banner (Admin only when no players or no fixtures yet) -->
+      <section class="onboarding-banner admin-only hidden" id="onboardingBanner">
         <div class="onboarding-copy">
           <span class="badge badge-gold">READY FOR KICKOFF</span>
           <h2>Set up the MCT 400L e-Football League</h2>
-          <p>Add your Mechatronics 400L players, generate randomized Premier League–style fixtures (minimum 15 matches), record scores as you play, and track Goal Difference all the way to the Champion trophy. Everything auto-saves in your browser's <code>localStorage</code>.</p>
+          <p>Add your Mechatronics 400L players, generate randomized Premier League–style fixtures (minimum 15 matches), record scores as you play, and click <strong>Publish Live</strong> so classmates see updates on the public link.</p>
         </div>
         <div class="onboarding-actions">
           <button type="button" class="btn btn-primary" id="btnStartAddPlayers">+ Add Players</button>
           <button type="button" class="btn btn-secondary" id="btnOnboardingDemo">Load 15-Match Demo</button>
+        </div>
+      </section>
+
+      <!-- Viewer Empty State Banner -->
+      <section class="onboarding-banner viewer-only hidden" id="viewerWaitingBanner">
+        <div class="onboarding-copy">
+          <span class="badge badge-sky">PUBLIC READ-ONLY VIEW</span>
+          <h2>Season Setup in Progress</h2>
+          <p>David (League Admin) hasn't published the MCT 400L squad and fixtures yet. Check back shortly or click <strong>Refresh</strong> once matches are live!</p>
         </div>
       </section>
 
@@ -180,7 +209,7 @@
             <h2>Fixtures &amp; Score Center</h2>
             <p class="panel-subtitle">Auto-generate randomized round-robin fixtures (≥ 15 matches) or add custom matchups manually.</p>
           </div>
-          <div class="panel-actions">
+          <div class="panel-actions admin-only">
             <button type="button" class="btn btn-primary" id="btnOpenGenerateModal">🎲 Generate Random Fixtures</button>
             <button type="button" class="btn btn-secondary" id="btnOpenCustomFixture">+ Custom Fixture</button>
           </div>
@@ -209,10 +238,10 @@
             </select>
           </div>
           <div class="filter-spacer"></div>
-          <button type="button" class="btn btn-ghost btn-sm" id="btnShuffleUnplayed" title="Randomize the order of upcoming unplayed fixtures">
+          <button type="button" class="btn btn-ghost btn-sm admin-only" id="btnShuffleUnplayed" title="Randomize the order of upcoming unplayed fixtures">
             🔀 Shuffle Upcoming
           </button>
-          <button type="button" class="btn btn-danger-ghost btn-sm" id="btnClearFixtures" title="Remove all scheduled fixtures">
+          <button type="button" class="btn btn-danger-ghost btn-sm admin-only" id="btnClearFixtures" title="Remove all scheduled fixtures">
             🗑 Clear Fixtures
           </button>
         </div>
@@ -232,7 +261,7 @@
         </div>
 
         <div class="players-layout">
-          <div class="card">
+          <div class="card admin-only">
             <h3>Add Player</h3>
             <form id="addPlayerForm" class="stack-form">
               <div class="field">
@@ -263,7 +292,7 @@
           <div class="card">
             <div class="card-head">
               <h3>Registered Players (<span id="rosterCount">0</span>)</h3>
-              <button type="button" class="btn btn-danger-ghost btn-sm" id="btnClearPlayers">Clear All</button>
+              <button type="button" class="btn btn-danger-ghost btn-sm admin-only" id="btnClearPlayers">Clear All</button>
             </div>
             <div id="playersGrid" class="players-grid"></div>
             <div class="empty-state hidden" id="playersEmpty">
@@ -282,7 +311,7 @@
           </div>
           <div class="panel-actions">
             <button type="button" class="btn btn-primary" id="btnCopyFinalReport">📋 Copy Full Results</button>
-            <button type="button" class="btn btn-secondary" id="btnToggleFinalize">🏁 Finalize Season</button>
+            <button type="button" class="btn btn-secondary admin-only" id="btnToggleFinalize">🏁 Finalize Season</button>
           </div>
         </div>
 
@@ -318,13 +347,19 @@
           <div class="card">
             <div class="card-head">
               <h3>MCT 400L Official Rulebook</h3>
-              <button type="button" class="btn btn-secondary btn-sm" id="btnAddRule">+ Add Rule</button>
+              <button type="button" class="btn btn-secondary btn-sm admin-only" id="btnAddRule">+ Add Rule</button>
             </div>
             <div id="rulesList" class="rules-list"></div>
           </div>
 
-          <!-- Settings & Data Backup -->
-          <div class="stack-col">
+          <!-- Viewer Format Summary (Read-Only) -->
+          <div class="card viewer-only" id="viewerSettingsCard">
+            <h3>Official League Format</h3>
+            <div id="viewerSettingsSummary" class="viewer-settings-list"></div>
+          </div>
+
+          <!-- Settings & Data Backup (Admin Only) -->
+          <div class="stack-col admin-only">
             <div class="card">
               <h3>League Configuration</h3>
               <form id="leagueSettingsForm" class="stack-form">
@@ -602,11 +637,80 @@
     </div>
   </div>
 
+  <!-- MODAL: GITHUB PUBLISH SETUP & LINKS -->
+  <div class="modal-backdrop hidden" id="publishSetupModal" role="dialog" aria-modal="true" aria-labelledby="publishSetupTitle">
+    <div class="modal modal-lg">
+      <div class="modal-head">
+        <h3 id="publishSetupTitle">Publish Setup &amp; Shareable Links</h3>
+        <button type="button" class="icon-close" data-close="publishSetupModal" aria-label="Close">✕</button>
+      </div>
+
+      <div class="stack-form">
+        <div class="share-links-box">
+          <div class="field">
+            <label for="sharePublicUrlInput">Public Link (Share with everyone in MCT 400L — Read-Only)</label>
+            <div class="copy-row">
+              <input type="text" id="sharePublicUrlInput" readonly />
+              <button type="button" class="btn btn-secondary btn-sm" id="btnModalCopyPublic">Copy</button>
+            </div>
+          </div>
+          <div class="field">
+            <label for="shareAdminUrlInput">David's Admin Link (Bookmark &amp; keep private)</label>
+            <div class="copy-row">
+              <input type="text" id="shareAdminUrlInput" readonly />
+              <button type="button" class="btn btn-secondary btn-sm" id="btnModalCopyAdmin">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <hr class="divider" style="margin: 4px 0;" />
+
+        <form id="githubSetupForm" class="stack-form">
+          <div class="field-row">
+            <div class="field">
+              <label for="ghOwnerInput">GitHub Username</label>
+              <input type="text" id="ghOwnerInput" required />
+            </div>
+            <div class="field">
+              <label for="ghRepoInput">Repository Name</label>
+              <input type="text" id="ghRepoInput" required />
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="ghBranchInput">Branch</label>
+              <input type="text" id="ghBranchInput" required />
+            </div>
+            <div class="field">
+              <label for="ghPathInput">Data File Path</label>
+              <input type="text" id="ghPathInput" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="ghTokenInput">GitHub Fine-Grained Token (Stored ONLY in your browser)</label>
+            <input type="password" id="ghTokenInput" placeholder="github_pat_..." autocomplete="off" />
+            <small class="help-text">
+              On GitHub: <strong>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</strong>. Select <strong>Only select repositories → mct-400l-efootball-league</strong>, and grant <strong>Repository permissions → Contents: Read and write</strong>.
+            </small>
+          </div>
+          <div class="modal-actions" style="flex-wrap: wrap;">
+            <button type="button" class="btn btn-ghost btn-sm" id="btnPullFromGitHub">⬇ Pull Live Data</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnDownloadLeagueJson">⬇ Download JSON</button>
+            <div class="filter-spacer"></div>
+            <button type="button" class="btn btn-ghost" data-close="publishSetupModal">Cancel</button>
+            <button type="submit" class="btn btn-primary">💾 Save &amp; Publish Live</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Notification -->
   <div class="toast-stack" id="toastStack" aria-live="polite"></div>
 
   <script src="./engine.js"></script>
   <script src="./storage.js"></script>
+  <script src="./publisher.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

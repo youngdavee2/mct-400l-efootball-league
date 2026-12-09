@@ -1,0 +1,64 @@
+{
+  "version": 2,
+  "settings": {
+    "title": "MCT 400L e-Football League",
+    "season": "2026/27",
+    "minMatches": 15,
+    "winPts": 3,
+    "drawPts": 1,
+    "lossPts": 0,
+    "matchDuration": "6 mins / half",
+    "playoffSpots": 4,
+    "autoForfeitEnabled": true,
+    "forfeitHours": 48,
+    "deadlineMode": "sequential_matchday",
+    "finalized": false
+  },
+  "players": [],
+  "fixtures": [],
+  "rules": [
+    {
+      "id": "rule_format",
+      "category": "Format & Scoring",
+      "title": "Premier League Format & Minimum 15 Matches",
+      "body": "All matches are played in a Premier League round-robin format. A Win earns 3 points, a Draw earns 1 point, and a Loss earns 0 points. The tournament must run for at least 15 total league matches (if fewer than 6 players register, multi-round Home & Away cycles are scheduled automatically)."
+    },
+    {
+      "id": "rule_48h_forfeit",
+      "category": "Walkovers & Disputes",
+      "title": "48-Hour Match Deadline (No-Play = Both Lose)",
+      "body": "Every active fixture must be played and scored within 48 hours. If 48 hours elapse with no match played or no score recorded, the fixture closes automatically as a No-Play Double Loss: both players receive +1 Match Played (MP) and +1 Loss (L) with 0 points awarded and 0 goals added, and the league advances."
+    },
+    {
+      "id": "rule_tiebreakers",
+      "category": "Format & Scoring",
+      "title": "Standings Tiebreaker Order",
+      "body": "League positions are determined in strict order: (1) Total Points, (2) Goal Difference (GD = Goals For minus Goals Against), (3) Total Goals Scored (GF), and (4) Head-to-Head record between tied players. If 1st place ends deadlocked on all tiebreakers, a 1-match Golden Goal / Penalty decider crowns the Champion."
+    },
+    {
+      "id": "rule_match_settings",
+      "category": "Match Settings",
+      "title": "Official e-Football Match Configuration",
+      "body": "Match Duration: 6 mins/half (unless updated in League Settings). Game Speed: 0 (Normal). Injuries: OFF. Extra Time & Penalties: OFF during regular league fixtures—matches ending level after 90 minutes remain draws."
+    },
+    {
+      "id": "rule_conduct",
+      "category": "Conduct & Fair Play",
+      "title": "Team Selection, Fair Play & No Time-Wasting",
+      "body": "Players must agree on club tier rules before Matchday 1. Deliberate time-wasting (excessive back-passing in your own half), pause-spamming during attacks, or distracting opponents is forbidden and may attract a formal warning or 3-point deduction."
+    },
+    {
+      "id": "rule_disconnect",
+      "category": "Walkovers & Disputes",
+      "title": "Disconnection, Power Cut & Rage-Quit Protocol",
+      "body": "If a match disconnects unintentionally before half-time, replay the remaining half/minutes while preserving the existing scoreline. Intentional rage-quits or unplugging result in an automatic 3 - 0 forfeit win awarded to the opponent."
+    },
+    {
+      "id": "rule_walkover",
+      "category": "Walkovers & Disputes",
+      "title": "Late Arrival Walkover & Score Verification",
+      "body": "Players have a 15-minute grace period from scheduled kickoff. Unexcused no-shows award a 3 - 0 walkover to the present player. Both managers must confirm the full-time score before leaving the console so the Admin logs the official result."
+    }
+  ],
+  "updatedAt": "2026-12-09T08:15:00.000Z"
+}
